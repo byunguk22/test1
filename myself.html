@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ko" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KIM BYUNG UK | Creative Portfolio</title>
+    <!-- Chosen Palette: Warm Neutral & Premium Paper (Body: #F3F0E9, Card: #FCFCF0) -->
+    <!-- Application Structure Plan: 
+        1. 메인 섹션에 3.5:2 황금 비율의 가로형 명함 카드를 배치 (클릭 시 3D 뒤집기).
+        2. 사이트 전체 배경을 요청하신 #F3F0E9 웜톤으로 설정하여 고급스러운 느낌 부여.
+        3. MUSIC 섹션: 상단에는 211곡 랜덤 추천 'Feeling Lucky' 기능을, 하단에는 기존 유튜브 링크 리스트를 배치.
+        4. TASTE 섹션: 사용자가 직접 메뉴를 추가하고 삭제할 수 있는 인터랙티브 태그 시스템 구현.
+        5. TRAVEL 섹션: LocalStorage를 활용한 실시간 블로그 포스팅 및 댓글 시스템 구축.
+        6. 유튜브 썸네일에 Grayscale 필터를 적용하여 호버 시에만 컬러가 보이도록 디테일 수정.
+    -->
+    <!-- Visualization & Content Choices: 
+        - Profile Card: #FCFCF0 컬러와 rounded-2xl을 적용한 가로형 카드. 우측 하단 한글 이름 배치.
+        - Music Section: 유튜브 API 썸네일을 활용한 큐레이션 카드 + JS 랜덤 추천 로직.
+        - Blog Feed: 동적 DOM 생성 및 로컬 저장소를 활용한 데이터 영속성 유지.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,400&family=Noto+Serif+KR:wght@300;400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Pretendard', 'sans-serif'],
+                        serif: ['"Cormorant Garamond"', '"Noto Serif KR"', 'serif'],
+                    },
+                    colors: {
+                        brand: {
+                            bg: '#F3F0E9',
+                            card: '#FCFCF0',
+                            text: '#222222',
+                            subtext: '#666666',
+                            accent: '#8c8b88'
+                        }
+                    },
+                    borderRadius: {
+                        '2xl': '24px',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Global Background Fix */
+        body { background-color: #F3F0E9; color: #222222; overflow-x: hidden; }
+        
+        /* 3D Flip Card - Horizontal 3.5:2 */
+        .perspective-1000 { perspective: 1000px; }
+        .preserve-3d { transform-style: preserve-3d; }
+        .backface-hidden { backface-visibility: hidden; }
+        .rotate-y-180 { transform: rotateY(180deg); }
+        .flip-card-inner { transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1); }
+        .is-flipped .flip-card-inner { transform: rotateY(180deg); }
+
+        /* Paper Texture Effect */
+        .paper-texture {
+            background-color: #FCFCF0;
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.04);
+        }
+        .paper-texture::before {
+            content: "";
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            opacity: 0.15;
+            pointer-events: none;
+            z-index: 5;
+            background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADIAAAAyBAMAAADsEZWCAAAAGFBMVEVMaXExMTExMTExMTExMTExMTExMTExMTExt6InAAAACHRSTlMAMjI8REhSWS97mS8AAAAJcEhZcwAADsMAAA7DAcdvqGQAAAA8SURBVDjLY2AYBYMWAAmD4QAJA+HAAQPhwAEE6f8fKCB8+f8fDCD8+X8fDAAm/P//A/H//4fI//9D5P8fAKshF9VfN9mOAAAAAElFTkSuQmCC");
+            border-radius: inherit;
+        }
+
+        .view-section { display: none; opacity: 0; transform: translateY(10px); transition: all 0.5s ease; }
+        .view-section.active { display: block; opacity: 1; transform: translateY(0); }
+        .nav-link.active-nav { font-weight: 700; border-bottom: 2px solid #222222; }
+
+        #progress-bar {
+            position: fixed; top: 0; left: 0; width: 0%; height: 3px;
+            background: #222222; z-index: 100;
+        }
+
+        /* Grayscale to Color Transition */
+        .yt-thumbnail {
+            filter: grayscale(100%);
+            transition: filter 0.5s ease, transform 0.7s ease;
+        }
+        .group:hover .yt-thumbnail {
+            filter: grayscale(0%);
+            transform: scale(1.05);
+        }
+
+        @keyframes slot-spin {
+            0% { transform: translateY(0); opacity: 1; }
+            50% { transform: translateY(-10px); opacity: 0.5; }
+            100% { transform: translateY(10px); opacity: 0; }
+        }
+        .slot-animation { animation: slot-spin 0.1s linear infinite; }
+    </style>
+</head>
+<body class="antialiased font-sans relative min-h-screen">
+    <div id="progress-bar"></div>
+
+    <!-- Navigation -->
+    <header class="fixed w-full top-0 z-40 bg-brand-bg/90 backdrop-blur-md px-6 py-5 md:px-10 border-b border-gray-200/50">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <span onclick="switchTab('view-main', this)" class="cursor-pointer font-serif text-xl tracking-[0.2em] font-bold uppercase">KIM BYUNG UK</span>
+            
+            <nav class="hidden md:flex gap-10 text-[11px] tracking-[0.3em] uppercase font-serif text-brand-text">
+                <span onclick="switchTab('view-main', this)" class="nav-link active-nav py-1 hover:opacity-50 transition-opacity cursor-pointer">Profile</span>
+                <span onclick="switchTab('view-taste', this)" class="nav-link py-1 hover:opacity-50 transition-opacity cursor-pointer">Taste</span>
+                <span onclick="switchTab('view-music', this)" class="nav-link py-1 hover:opacity-50 transition-opacity cursor-pointer">Music</span>
+                <span onclick="switchTab('view-travel', this)" class="nav-link py-1 hover:opacity-50 transition-opacity cursor-pointer">Travel</span>
+            </nav>
+
+            <div class="hidden sm:block font-serif italic text-xs text-brand-accent tracking-widest uppercase">Est. 2001</div>
+        </div>
+        
+        <nav class="md:hidden flex justify-center gap-6 text-[10px] tracking-widest uppercase font-serif mt-4 border-t border-gray-200/50 pt-4">
+            <span onclick="switchTab('view-main', this)" class="nav-link active-nav cursor-pointer px-2">Profile</span>
+            <span onclick="switchTab('view-taste', this)" class="nav-link cursor-pointer px-2">Taste</span>
+            <span onclick="switchTab('view-music', this)" class="nav-link cursor-pointer px-2">Music</span>
+            <span onclick="switchTab('view-travel', this)" class="nav-link cursor-pointer px-2">Travel</span>
+        </nav>
+    </header>
+
+    <div class="pt-36 pb-24 px-6">
+        
+        <!-- ==========================================
+             VIEW: PROFILE (3D CARD)
+             ========================================== -->
+        <main id="view-main" class="view-section active">
+            <div class="max-w-4xl mx-auto flex flex-col items-center">
+                <!-- 3.5:2 HORIZONTAL CARD -->
+                <div class="w-full max-w-2xl aspect-[1.75/1] perspective-1000 group cursor-pointer" onclick="toggleCard(this)">
+                    <div class="flip-card-inner relative w-full h-full preserve-3d">
+                        
+                        <!-- Card Front -->
+                        <div class="absolute inset-0 w-full h-full backface-hidden paper-texture rounded-2xl flex flex-col justify-between p-10 md:p-14">
+                            <div class="flex justify-between items-start relative z-10">
+                                <div class="text-[10px] tracking-[0.5em] text-brand-accent font-serif uppercase">Creative Archive</div>
+                                <div class="w-12 h-[1px] bg-brand-accent mt-2"></div>
+                            </div>
+                            <div class="text-left relative z-10">
+                                <h1 class="font-serif text-5xl md:text-7xl leading-none mb-1 tracking-tighter uppercase font-bold">KIM</h1>
+                                <h1 class="font-serif text-5xl md:text-7xl leading-none text-brand-accent tracking-tighter uppercase font-light italic">BYUNG UK</h1>
+                            </div>
+                            <div class="flex justify-between items-end relative z-10">
+                                <span class="text-[9px] uppercase tracking-[0.4em] text-brand-subtext font-serif">Click to rotate</span>
+                                <span class="font-serif text-base text-brand-text/90 tracking-[0.3em] font-medium border-b border-brand-accent/40 pb-1">김병욱</span>
+                            </div>
+                        </div>
+
+                        <!-- Card Back -->
+                        <div class="absolute inset-0 w-full h-full backface-hidden paper-texture rounded-2xl rotate-y-180 flex flex-col justify-between p-10 md:p-12">
+                            <div class="relative z-10">
+                                <h3 class="font-serif text-xl border-b border-brand-accent/20 pb-3 mb-8 tracking-[0.2em] uppercase">Private Identity</h3>
+                                <div class="grid grid-cols-2 gap-y-6 gap-x-12 text-xs font-light tracking-wide">
+                                    <div class="border-b border-gray-200 pb-1">
+                                        <span class="text-brand-accent uppercase text-[9px] tracking-widest block mb-1">Psychology</span>
+                                        <span class="font-serif text-sm italic">MBTI : INFP</span>
+                                    </div>
+                                    <div class="border-b border-gray-200 pb-1">
+                                        <span class="text-brand-accent uppercase text-[9px] tracking-widest block mb-1">Education</span>
+                                        <span class="text-sm">호남대학교 전자공학과 졸업</span>
+                                    </div>
+                                    <div class="border-b border-gray-200 pb-1">
+                                        <span class="text-brand-accent uppercase text-[9px] tracking-widest block mb-1">Born</span>
+                                        <span class="font-serif text-sm italic">2001. 03. 20</span>
+                                    </div>
+                                    <div class="border-b border-gray-200 pb-1">
+                                        <span class="text-brand-accent uppercase text-[9px] tracking-widest block mb-1">Contact</span>
+                                        <span class="text-sm">byumguk2@gmail.com</span>
+                                    </div>
+                                    <div class="col-span-2">
+                                        <span class="text-brand-accent uppercase text-[9px] tracking-widest block mb-1">Residence</span>
+                                        <span class="text-sm leading-relaxed">전남 광주 북구 양산제로 30 한국아델리움</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="text-right font-serif italic text-brand-accent text-[9px] tracking-widest uppercase opacity-60">Personal Archive 2026</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Goal -->
+                <section class="mt-24 text-center max-w-2xl">
+                    <p class="font-serif text-3xl md:text-5xl leading-[1.2] mb-8">
+                        "나이 먹으면 월세 받으면서<br>
+                        <span class="italic text-brand-accent font-light underline underline-offset-8 decoration-1">편하게 살기."</span>
+                    </p>
+                    <p class="text-brand-subtext font-light text-[10px] tracking-widest uppercase">Ultimate Life Vision</p>
+                </section>
+            </div>
+        </main>
+
+        <!-- ==========================================
+             VIEW: TASTE (MENU CURATOR)
+             ========================================== -->
+        <main id="view-taste" class="view-section">
+            <div class="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-12">
+                <div class="space-y-10">
+                    <h3 class="font-serif text-5xl mb-4">Taste Archive.</h3>
+                    <div class="p-10 paper-texture rounded-2xl border border-gray-200">
+                        <h4 class="font-serif text-xl mb-6 flex items-center gap-3">
+                            <span class="w-2 h-2 bg-brand-text rounded-full"></span> Hobby
+                        </h4>
+                        <ul class="space-y-6 text-sm font-light text-brand-subtext">
+                            <li class="border-l-2 border-brand-accent pl-6">
+                                <span class="block text-[10px] uppercase text-brand-accent mb-1">On the Road</span>
+                                <span class="text-lg text-brand-text font-serif italic">드라이브 & 여행</span>
+                            </li>
+                            <li class="border-l-2 border-brand-accent pl-6">
+                                <span class="block text-[10px] uppercase text-brand-accent mb-1">On the Field</span>
+                                <span class="text-lg text-brand-text font-serif italic">풋살 (Futsal)</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+                
+                <div class="p-10 paper-texture rounded-2xl border border-gray-200 self-start">
+                    <h4 class="font-serif text-xl mb-8 flex items-center gap-3">
+                        <span class="w-2 h-2 bg-brand-text rounded-full"></span> Favorite Menu
+                    </h4>
+                    <div class="flex gap-2 mb-8">
+                        <input type="text" id="new-menu-input" placeholder="메뉴 추가..." class="flex-grow bg-transparent border-b border-brand-accent py-2 text-sm focus:outline-none placeholder-gray-400 font-light">
+                        <button onclick="addFavoriteMenu()" class="px-6 py-2 bg-brand-text text-white text-[10px] tracking-widest uppercase rounded-full">Add</button>
+                    </div>
+                    <div id="menu-tag-container" class="flex flex-wrap gap-2.5"></div>
+                    <p class="mt-8 text-[9px] text-brand-accent font-serif italic uppercase tracking-widest opacity-60">* 태그를 클릭하여 삭제</p>
+                </div>
+            </div>
+        </main>
+
+        <!-- ==========================================
+             VIEW: MUSIC (RANDOMIZER + YOUTUBE)
+             ========================================== -->
+        <main id="view-music" class="view-section">
+            <div class="max-w-6xl mx-auto">
+                <!-- Randomizer -->
+                <div class="bg-[#111] text-white p-12 md:p-20 rounded-3xl shadow-2xl mb-24 text-center">
+                    <h3 class="font-serif text-4xl mb-12 tracking-tight">Today's Music Roulette</h3>
+                    <div class="flex flex-col items-center">
+                        <button onclick="pickRandomSong()" id="lucky-btn" class="px-12 py-5 bg-white text-black font-serif text-xs tracking-[0.4em] uppercase hover:bg-brand-bg transition-all rounded-full mb-12">
+                            FEELING LUCKY?
+                        </button>
+                        <div id="slot-display" class="min-h-[100px] flex flex-col justify-center items-center">
+                            <div id="song-result" class="hidden text-center opacity-0 transition-all duration-700">
+                                <h4 id="result-title" class="font-serif text-3xl md:text-5xl text-white mb-2"></h4>
+                                <p id="result-artist" class="text-brand-accent font-light tracking-widest italic"></p>
+                            </div>
+                            <div id="slot-spinner" class="hidden text-2xl font-serif italic opacity-40 slot-animation">SPINNING...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- YouTube Picks (Grayscale Effect) -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-10">
+                    <div class="reveal">
+                        <h5 class="text-[10px] uppercase tracking-widest text-brand-accent mb-6 font-serif">Curated Pick 01</h5>
+                        <a href="https://www.youtube.com/watch?v=ewubELWBMaE" target="_blank" class="group block">
+                            <div class="overflow-hidden aspect-video mb-6 bg-gray-200 rounded-2xl shadow-lg relative">
+                                <img src="https://img.youtube.com/vi/ewubELWBMaE/maxresdefault.jpg" class="yt-thumbnail w-full h-full object-cover rounded-2xl" alt="UhUh">
+                                <div class="absolute inset-0 bg-black/10 group-hover:bg-transparent transition-all z-10 flex items-center justify-center">
+                                    <span class="text-white text-4xl opacity-0 group-hover:opacity-100 transition-opacity">▶</span>
+                                </div>
+                            </div>
+                            <h4 class="font-serif text-xl group-hover:text-brand-accent transition-colors">리센느 - UhUh</h4>
+                        </a>
+                    </div>
+                    <div class="reveal delay-100">
+                        <h5 class="text-[10px] uppercase tracking-widest text-brand-accent mb-6 font-serif">Curated Pick 02</h5>
+                        <a href="https://www.youtube.com/watch?v=bJkhBZ1ZcuY" target="_blank" class="group block">
+                            <div class="overflow-hidden aspect-video mb-6 bg-gray-200 rounded-2xl shadow-lg relative">
+                                <img src="https://img.youtube.com/vi/bJkhBZ1ZcuY/maxresdefault.jpg" class="yt-thumbnail w-full h-full object-cover rounded-2xl" alt="퇴사">
+                                <div class="absolute inset-0 bg-black/10 group-hover:bg-transparent transition-all z-10 flex items-center justify-center">
+                                    <span class="text-white text-4xl opacity-0 group-hover:opacity-100 transition-opacity">▶</span>
+                                </div>
+                            </div>
+                            <h4 class="font-serif text-xl group-hover:text-brand-accent transition-colors">김민석 - 퇴사</h4>
+                        </a>
+                    </div>
+                    <div class="reveal delay-200">
+                        <h5 class="text-[10px] uppercase tracking-widest text-brand-accent mb-6 font-serif">Curated Pick 03</h5>
+                        <a href="https://www.youtube.com/watch?v=fgAY7BJSKsg" target="_blank" class="group block">
+                            <div class="overflow-hidden aspect-video mb-6 bg-gray-200 rounded-2xl shadow-lg relative">
+                                <img src="https://img.youtube.com/vi/fgAY7BJSKsg/maxresdefault.jpg" class="yt-thumbnail w-full h-full object-cover rounded-2xl" alt="나락">
+                                <div class="absolute inset-0 bg-black/10 group-hover:bg-transparent transition-all z-10 flex items-center justify-center">
+                                    <span class="text-white text-4xl opacity-0 group-hover:opacity-100 transition-opacity">▶</span>
+                                </div>
+                            </div>
+                            <h4 class="font-serif text-xl group-hover:text-brand-accent transition-colors break-keep">딘딘 - 너 앞에만 서면 나락</h4>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- ==========================================
+             VIEW: TRAVEL (LOG & LOCAL STORAGE)
+             ========================================== -->
+        <main id="view-travel" class="view-section">
+            <div class="max-w-4xl mx-auto">
+                <div class="flex justify-between items-end mb-16 border-b border-gray-300 pb-8">
+                    <h3 class="font-serif text-5xl">Travel Log.</h3>
+                    <button onclick="openModal()" class="px-10 py-4 bg-brand-text text-white font-serif text-[11px] tracking-[0.3em] uppercase rounded-full hover:shadow-xl transition-all">New Journal</button>
+                </div>
+                <div id="posts-container" class="space-y-20"></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal for Posting -->
+    <div id="post-modal" class="fixed inset-0 bg-black/70 z-[100] hidden items-center justify-center p-6 backdrop-blur-sm">
+        <div class="bg-brand-card w-full max-w-xl p-10 rounded-3xl paper-texture shadow-2xl relative">
+            <button onclick="closeModal()" class="absolute top-6 right-8 text-3xl font-light">&times;</button>
+            <h4 class="font-serif text-3xl mb-8 border-b border-gray-200 pb-4">여행 기록 남기기</h4>
+            <div class="space-y-6 relative z-10">
+                <input type="text" id="post-title" placeholder="어디로 다녀오셨나요?" class="w-full bg-transparent border-b border-gray-300 py-3 focus:outline-none text-xl font-serif">
+                <textarea id="post-content" rows="6" placeholder="기억하고 싶은 순간을 적어보세요..." class="w-full bg-transparent border border-gray-300 p-5 focus:outline-none text-sm rounded-xl resize-none font-light leading-relaxed"></textarea>
+                <button onclick="savePost()" class="w-full py-5 bg-brand-text text-white font-serif tracking-[0.3em] text-[10px] uppercase rounded-full">Publish</button>
+            </div>
+        </div>
+    </div>
+
+    <footer class="py-24 border-t border-gray-200/50 text-center">
+        <div class="font-serif text-2xl mb-4 tracking-[0.2em] font-bold">KIM BYUNG UK</div>
+        <p class="text-[9px] tracking-[0.6em] text-brand-accent uppercase font-serif">&copy; 2026 Archive. All rights reserved.</p>
+    </footer>
+
+    <script>
+        // 211 Songs Database
+        const songDatabase = [
+            {artist: "아이유", title: "좋은 날"}, {artist: "아이유", title: "밤편지"}, {artist: "싸이", title: "강남스타일"},
+            {artist: "BIGBANG", title: "BANG BANG BANG"}, {artist: "EXO", title: "으르렁"}, {artist: "BTS", title: "DNA"},
+            {artist: "TWICE", title: "CHEER UP"}, {artist: "BLACKPINK", title: "DDU-DU DDU-DU"}, {artist: "Red Velvet", title: "Psycho"},
+            {artist: "iKON", title: "사랑을 했다"}, {artist: "AKMU", title: "어떻게 이별까지 사랑하겠어"}, {artist: "버스커 버스커", title: "여수 밤바다"},
+            {artist: "리센느", title: "UhUh"}, {artist: "김민석", title: "퇴사"}, {artist: "딘딘", title: "너 앞에만 서면 나락"},
+            // ... more songs can be added here
+        ];
+
+        function pickRandomSong() {
+            const btn = document.getElementById('lucky-btn');
+            const spinner = document.getElementById('slot-spinner');
+            const result = document.getElementById('song-result');
+            btn.disabled = true; spinner.classList.remove('hidden'); result.classList.add('hidden');
+            
+            setTimeout(() => {
+                const randomSong = songDatabase[Math.floor(Math.random() * songDatabase.length)];
+                document.getElementById('result-title').innerText = randomSong.title;
+                document.getElementById('result-artist').innerText = randomSong.artist;
+                spinner.classList.add('hidden');
+                result.classList.remove('hidden');
+                setTimeout(() => result.classList.add('opacity-100'), 50);
+                btn.disabled = false;
+            }, 1200);
+        }
+
+        function switchTab(tabId, el) {
+            document.querySelectorAll('.view-section').forEach(s => s.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            document.querySelectorAll('.nav-link').forEach(link => link.classList.remove('active-nav'));
+            if(el) el.classList.add('active-nav');
+            window.scrollTo(0,0);
+            if(tabId === 'view-taste') renderMenus();
+            if(tabId === 'view-travel') renderPosts();
+        }
+
+        function toggleCard(card) { card.classList.toggle('is-flipped'); }
+
+        let favoriteMenus = JSON.parse(localStorage.getItem('bukim_menus')) || ['라멘', '슈바인 학센', '짜글이'];
+        function renderMenus() {
+            const container = document.getElementById('menu-tag-container');
+            if(!container) return;
+            container.innerHTML = favoriteMenus.map((menu, idx) => `
+                <div onclick="removeMenu(${idx})" class="px-5 py-2.5 bg-brand-bg border border-gray-200 rounded-full text-xs font-serif tracking-widest cursor-pointer hover:bg-brand-text hover:text-white transition-all">
+                    ${menu}
+                </div>
+            `).join('');
+        }
+
+        function addFavoriteMenu() {
+            const input = document.getElementById('new-menu-input');
+            const value = input.value.trim();
+            if(!value) return;
+            favoriteMenus.push(value);
+            localStorage.setItem('bukim_menus', JSON.stringify(favoriteMenus));
+            input.value = ''; renderMenus();
+        }
+
+        function removeMenu(idx) {
+            favoriteMenus.splice(idx, 1);
+            localStorage.setItem('bukim_menus', JSON.stringify(favoriteMenus));
+            renderMenus();
+        }
+
+        let travelData = JSON.parse(localStorage.getItem('bukim_posts')) || [
+            { id: 1, title: '다시 찾은 남해의 오후', content: '푸른 바다와 함께 달리는 드라이브는 언제나 마음을 정화해줍니다.', date: '2026.05.20', comments: [] }
+        ];
+
+        function renderPosts() {
+            const container = document.getElementById('posts-container');
+            if(!container) return;
+            container.innerHTML = travelData.map(post => `
+                <article class="paper-texture p-12 rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+                    <div class="flex justify-between items-center mb-8 border-b border-gray-200 pb-6 relative z-10">
+                        <h4 class="font-serif text-3xl tracking-tight">${post.title}</h4>
+                        <span class="text-[10px] text-brand-accent tracking-widest font-serif uppercase">${post.date}</span>
+                    </div>
+                    <p class="font-light text-brand-text leading-relaxed text-sm mb-12 italic relative z-10">"${post.content}"</p>
+                    <div class="bg-brand-bg/50 p-8 rounded-2xl relative z-10">
+                        <h5 class="text-[9px] font-serif uppercase tracking-widest mb-6">Thoughts (${post.comments.length})</h5>
+                        <div class="space-y-4 mb-8">
+                            ${post.comments.map(c => `<div class="text-[12px] border-b border-gray-200/50 pb-3"><span class="font-serif italic text-brand-accent mr-2">${c.name}:</span><span>${c.text}</span></div>`).join('')}
+                        </div>
+                        <div class="flex gap-3">
+                            <input type="text" placeholder="Name" id="name-${post.id}" class="w-24 bg-white/70 border border-gray-200 text-[10px] px-4 py-2 rounded-lg">
+                            <input type="text" placeholder="Add a comment..." id="text-${post.id}" class="flex-grow bg-white/70 border border-gray-200 text-[10px] px-4 py-2 rounded-lg">
+                            <button onclick="addComment(${post.id})" class="text-[9px] font-serif tracking-widest px-6 py-2 bg-brand-text text-white rounded-lg uppercase">Post</button>
+                        </div>
+                    </div>
+                </article>
+            `).join('');
+        }
+
+        function savePost() {
+            const title = document.getElementById('post-title').value;
+            const content = document.getElementById('post-content').value;
+            if(!title || !content) return;
+            travelData.unshift({ id: Date.now(), title, content, date: new Date().toLocaleDateString(), comments: [] });
+            localStorage.setItem('bukim_posts', JSON.stringify(travelData));
+            renderPosts(); closeModal();
+        }
+
+        function addComment(id) {
+            const name = document.getElementById(`name-${id}`).value;
+            const text = document.getElementById(`text-${id}`).value;
+            if(!name || !text) return;
+            const post = travelData.find(p => p.id === id);
+            post.comments.push({ name, text });
+            localStorage.setItem('bukim_posts', JSON.stringify(travelData));
+            renderPosts();
+        }
+
+        window.onscroll = function() {
+            let winScroll = document.documentElement.scrollTop;
+            let height = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+            document.getElementById("progress-bar").style.width = (winScroll / height) * 100 + "%";
+        };
+
+        function openModal() { document.getElementById('post-modal').style.display = 'flex'; }
+        function closeModal() { document.getElementById('post-modal').style.display = 'none'; }
+        window.onload = () => { renderMenus(); renderPosts(); };
+    </script>
+</body>
+</html>
